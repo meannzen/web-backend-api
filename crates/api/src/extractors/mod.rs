@@ -5,16 +5,14 @@ use axum::{
     extract::{FromRef, FromRequest, FromRequestParts, Request},
     http::{header, request::Parts},
 };
+use domain::ports::token::TokenService;
 use domain::users::model::Role;
-use jsonwebtoken::{DecodingKey, decode};
-use secrecy::ExposeSecret;
 use serde::de::DeserializeOwned;
-use shared::config::Config;
 use validator::Validate;
 
 use crate::dtos::common::{ApiSortDirection, ApiSortField};
 use crate::error::AppError;
-use crate::middleware::auth::{AuthUser, Claims, make_validation};
+use crate::middleware::auth::{AuthUser, authenticate};
 
 pub struct ValidatedJson<T>(pub T);
 
@@ -57,7 +55,7 @@ where
 impl<S> FromRequestParts<S> for AuthUser
 where
     S: Send + Sync,
-    Arc<Config>: FromRef<S>,
+    Arc<dyn TokenService>: FromRef<S>,
 {
     type Rejection = AppError;
 
@@ -67,34 +65,9 @@ where
             return Ok(user.clone());
         }
 
-        // Fall back: decode from the Authorization header directly
-        let config = Arc::<Config>::from_ref(state);
-        let secret = config
-            .application
-            .jwt_secret
-            .as_ref()
-            .ok_or(AppError::Unauthorized)?;
-
-        let token = parts
-            .headers
-            .get(header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.strip_prefix("Bearer "))
-            .ok_or(AppError::Unauthorized)?;
-
-        let token_data = decode::<Claims>(
-            token,
-            &DecodingKey::from_secret(secret.expose_secret().as_bytes()),
-            &make_validation(),
-        )
-        .map_err(|_| AppError::Unauthorized)?;
-
-        let claims = token_data.claims;
-        Ok(AuthUser {
-            user_id: claims.sub,
-            email: claims.email,
-            role: claims.role,
-        })
+        // Fall back: verify the Authorization header directly
+        let tokens = Arc::<dyn TokenService>::from_ref(state);
+        authenticate(&parts.headers, tokens.as_ref())
     }
 }
 
@@ -104,7 +77,7 @@ pub struct MaybeAuthUser(pub Option<AuthUser>);
 impl<S> FromRequestParts<S> for MaybeAuthUser
 where
     S: Send + Sync,
-    Arc<Config>: FromRef<S>,
+    Arc<dyn TokenService>: FromRef<S>,
 {
     type Rejection = AppError;
 
@@ -123,7 +96,7 @@ pub struct RequireAdmin(pub AuthUser);
 impl<S> FromRequestParts<S> for RequireAdmin
 where
     S: Send + Sync,
-    Arc<Config>: FromRef<S>,
+    Arc<dyn TokenService>: FromRef<S>,
 {
     type Rejection = AppError;
 

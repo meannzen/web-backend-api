@@ -14,6 +14,7 @@ use domain::users::model::{Email, NewUser, SortField, User, UserCursor, UserId, 
 use domain::users::port::UserRepository;
 use domain::users::service::UserService;
 use infra::db::Database;
+use infra::security::jwt::JwtTokenService;
 use infra::security::password_hasher::Argon2PasswordHasher;
 use secrecy::SecretString;
 use shared::config::{ApplicationSettings, Config, DatabaseSettings, Environment};
@@ -289,7 +290,10 @@ impl TestApp {
 
         let hasher = Arc::new(Argon2PasswordHasher::new());
         let user_service = Arc::new(UserService::new(user_repo.clone(), hasher));
-        let state = AppState::new_test(config, db, user_service);
+        let tokens = Arc::new(JwtTokenService::new(Some(SecretString::from(
+            TEST_JWT_SECRET,
+        ))));
+        let state = AppState::new_test(config, db, user_service, tokens);
 
         TestApp {
             router: router(state),

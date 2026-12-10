@@ -1,18 +1,14 @@
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::{Json, extract::State, http::StatusCode};
-use domain::users::model::Role;
+use domain::ports::token::AuthClaims;
 use domain::users::service::UserService;
-use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
-use secrecy::ExposeSecret;
 
 use crate::AppResult;
 use crate::dtos::auth::{LoginRequest, RegisterRequest, TokenResponse};
 use crate::dtos::user::UserResponse;
 use crate::error::AppError;
 use crate::extractors::ValidatedJson;
-use crate::middleware::auth::{Claims, JWT_AUDIENCE, JWT_ISSUER};
 use crate::state::AppState;
 
 #[utoipa::path(
@@ -32,13 +28,7 @@ pub async fn register(
     ValidatedJson(req): ValidatedJson<RegisterRequest>,
 ) -> AppResult<(StatusCode, Json<UserResponse>)> {
     let user = user_service
-        .create(
-            &req.email,
-            req.password,
-            req.first_name,
-            req.last_name,
-            Role::User,
-        )
+        .register(&req.email, req.password, req.first_name, req.last_name)
         .await?;
     Ok((StatusCode::CREATED, Json(UserResponse::from(user))))
 }
@@ -63,34 +53,14 @@ pub async fn login(
         .authenticate(&req.email, req.password)
         .await?;
 
-    let secret = state
-        .config
-        .application
-        .jwt_secret
-        .as_ref()
-        .ok_or_else(|| AppError::Internal(anyhow::anyhow!("jwt_secret not configured")))?;
-
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs() as usize;
-
-    let claims = Claims {
-        sub: *user.id().as_uuid(),
-        email: user.email().as_ref().to_string(),
-        role: user.role().clone(),
-        iss: JWT_ISSUER.to_string(),
-        aud: vec![JWT_AUDIENCE.to_string()],
-        iat: now,
-        exp: now + 15 * 60,
-    };
-
-    let token = encode(
-        &Header::new(Algorithm::HS256),
-        &claims,
-        &EncodingKey::from_secret(secret.expose_secret().as_bytes()),
-    )
-    .map_err(|e| AppError::Internal(anyhow::anyhow!(e).context("failed to encode jwt")))?;
+    let token = state
+        .tokens
+        .issue(&AuthClaims {
+            user_id: user.id().clone(),
+            email: user.email().clone(),
+            role: user.role().clone(),
+        })
+        .map_err(|e| AppError::Internal(anyhow::Error::new(e).context("failed to issue token")))?;
 
     Ok(Json(TokenResponse { token }))
 }

@@ -15,6 +15,18 @@ impl UserService {
         Self { repo, hasher }
     }
 
+    /// Self-service sign-up. Always creates a regular user.
+    pub async fn register(
+        &self,
+        email: &str,
+        password: String,
+        first_name: String,
+        last_name: String,
+    ) -> Result<User, UserError> {
+        self.create(email, password, first_name, last_name, Role::User)
+            .await
+    }
+
     pub async fn create(
         &self,
         email: &str,
