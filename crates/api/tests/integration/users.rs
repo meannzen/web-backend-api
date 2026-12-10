@@ -169,12 +169,20 @@ async fn list_users_cursor_pagination_traverses_all_pages(pool: PgPool) {
     assert_eq!(body["meta"]["has_next_page"], true);
     let cursor = body["meta"]["next_cursor"].as_str().unwrap().to_string();
 
-    let body = body_json(app.get_as_admin(&format!("/api/v1/users?limit=2&after={cursor}")).await).await;
+    let body = body_json(
+        app.get_as_admin(&format!("/api/v1/users?limit=2&after={cursor}"))
+            .await,
+    )
+    .await;
     assert_eq!(body["data"].as_array().unwrap().len(), 2);
     assert_eq!(body["meta"]["has_next_page"], true);
     let cursor = body["meta"]["next_cursor"].as_str().unwrap().to_string();
 
-    let body = body_json(app.get_as_admin(&format!("/api/v1/users?limit=2&after={cursor}")).await).await;
+    let body = body_json(
+        app.get_as_admin(&format!("/api/v1/users?limit=2&after={cursor}"))
+            .await,
+    )
+    .await;
     assert_eq!(body["data"].as_array().unwrap().len(), 1);
     assert_eq!(body["meta"]["has_next_page"], false);
     assert_eq!(body["meta"]["next_cursor"], serde_json::Value::Null);

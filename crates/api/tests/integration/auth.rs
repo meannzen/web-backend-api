@@ -62,9 +62,9 @@ async fn login_after_register_returns_valid_token(pool: PgPool) {
     let token = body["token"].as_str().unwrap();
 
     // Token should decode to the registered user's UUID
-    use jsonwebtoken::{DecodingKey, decode};
     use crate::common::TEST_JWT_SECRET;
     use api::middleware::auth::{Claims, make_validation};
+    use jsonwebtoken::{DecodingKey, decode};
 
     let token_data = decode::<Claims>(
         token,
