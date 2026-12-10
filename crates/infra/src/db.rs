@@ -9,8 +9,7 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 
 #[derive(Clone)]
 pub struct Database {
-    pool: Option<PgPool>,
-    mock_ping: Option<bool>,
+    pool: PgPool,
 }
 
 impl Database {
@@ -24,58 +23,30 @@ impl Database {
             .await
             .context("failed to connect to the database")?;
 
-        Ok(Database {
-            pool: Some(pool),
-            mock_ping: None,
-        })
+        Ok(Database { pool })
     }
 
     pub fn from_pool(pool: PgPool) -> Self {
-        Database {
-            pool: Some(pool),
-            mock_ping: None,
-        }
-    }
-
-    pub fn mock(ping_success: bool) -> Self {
-        Database {
-            pool: None,
-            mock_ping: Some(ping_success),
-        }
+        Database { pool }
     }
 
     pub fn pool(&self) -> &PgPool {
-        self.pool
-            .as_ref()
-            .expect("database pool is not available in mock mode")
+        &self.pool
     }
 
     pub async fn migrate(&self) -> anyhow::Result<()> {
-        if let Some(ref pool) = self.pool {
-            sqlx::migrate!("../../migrations")
-                .run(pool)
-                .await
-                .context("failed to run migrations")
-        } else {
-            Ok(())
-        }
+        sqlx::migrate!("../../migrations")
+            .run(&self.pool)
+            .await
+            .context("failed to run migrations")
     }
 
     pub async fn close(&self) {
-        if let Some(ref pool) = self.pool {
-            pool.close().await;
-        }
+        self.pool.close().await;
     }
 
     pub async fn ping(&self) -> bool {
-        if let Some(status) = self.mock_ping {
-            return status;
-        }
-        if let Some(ref pool) = self.pool {
-            sqlx::query("SELECT 1").execute(pool).await.is_ok()
-        } else {
-            false
-        }
+        sqlx::query("SELECT 1").execute(&self.pool).await.is_ok()
     }
 }
 

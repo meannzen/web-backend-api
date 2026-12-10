@@ -9,11 +9,11 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, Response, header};
 use chrono::Utc;
 use domain::pagination::{CursorValue, SortDirection};
+use domain::ports::health_indicator::HealthIndicator;
 use domain::users::errors::UserError;
 use domain::users::model::{Email, NewUser, SortField, User, UserCursor, UserId, UserListQuery};
 use domain::users::port::UserRepository;
 use domain::users::service::UserService;
-use infra::db::Database;
 use infra::security::jwt::JwtTokenService;
 use infra::security::password_hasher::Argon2PasswordHasher;
 use secrecy::SecretString;
@@ -254,6 +254,16 @@ impl UserRepository for InMemoryUserRepository {
     }
 }
 
+/// Test double for the readiness check: reports a fixed database health.
+pub struct FakeHealth(pub bool);
+
+#[async_trait]
+impl HealthIndicator for FakeHealth {
+    async fn ping(&self) -> bool {
+        self.0
+    }
+}
+
 pub struct TestApp {
     router: axum::Router,
     pub user_repo: Arc<InMemoryUserRepository>,
@@ -266,7 +276,7 @@ impl TestApp {
 
     pub fn new_with_db_health(db_healthy: bool) -> Self {
         let user_repo = Arc::new(InMemoryUserRepository::new());
-        let db = Database::mock(db_healthy);
+        let db = FakeHealth(db_healthy);
 
         let config = Config {
             application: ApplicationSettings {
