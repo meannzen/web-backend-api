@@ -55,7 +55,7 @@ pub fn encode<S: SortField, T: CursorSource<S>>(
 ) -> String {
     let raw = format!(
         "{}|{}|{}|{}",
-        sort_by.column(),
+        sort_by.as_str(),
         direction.as_str(),
         item.cursor_value(sort_by),
         item.cursor_id(),
@@ -68,7 +68,7 @@ pub fn decode<S: SortField>(
     sort_by: S,
     direction: SortDirection,
 ) -> Result<Cursor<S>, AppError> {
-    let raw = decode_raw(s, sort_by.column(), direction.as_str())?;
+    let raw = decode_raw(s, sort_by.as_str(), direction.as_str())?;
     let value = sort_by
         .parse_cursor_value(&raw.value)
         .map_err(AppError::Validation)?;
@@ -79,4 +79,58 @@ pub fn decode<S: SortField>(
         value,
         id,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::{TimeZone, Utc};
+    use domain::users::model::SortField as UserSortField;
+
+    use super::*;
+    use crate::dtos::user::UserResponse;
+
+    fn user() -> UserResponse {
+        let ts = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+        UserResponse {
+            id: Uuid::parse_str("00000000-0000-0000-0000-000000000001").unwrap(),
+            email: "a@example.com".to_string(),
+            first_name: "A".to_string(),
+            last_name: "B".to_string(),
+            role: "user".to_string(),
+            created_at: ts,
+            updated_at: ts,
+        }
+    }
+
+    // Pinned values guard the wire format: cursors handed out to clients must
+    // keep decoding after refactors.
+    const EMAIL_ASC: &str =
+        "ZW1haWx8YXNjfGFAZXhhbXBsZS5jb218MDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAx";
+    const CREATED_AT_DESC: &str = "Y3JlYXRlZF9hdHxkZXNjfDIwMjYtMDEtMDJUMDM6MDQ6MDUrMDA6MDB8MDAwMDAwMDAtMDAwMC0wMDAwLTAwMDAtMDAwMDAwMDAwMDAx";
+
+    #[test]
+    fn encode_is_byte_for_byte_stable() {
+        assert_eq!(
+            encode(&user(), UserSortField::Email, SortDirection::Asc),
+            EMAIL_ASC
+        );
+        assert_eq!(
+            encode(&user(), UserSortField::CreatedAt, SortDirection::Desc),
+            CREATED_AT_DESC
+        );
+    }
+
+    #[test]
+    fn pinned_cursors_still_decode() {
+        let c = decode(EMAIL_ASC, UserSortField::Email, SortDirection::Asc).unwrap();
+        assert_eq!(c.id, user().id);
+        let c = decode(
+            CREATED_AT_DESC,
+            UserSortField::CreatedAt,
+            SortDirection::Desc,
+        )
+        .unwrap();
+        assert_eq!(c.id, user().id);
+        assert!(decode(EMAIL_ASC, UserSortField::CreatedAt, SortDirection::Asc).is_err());
+    }
 }

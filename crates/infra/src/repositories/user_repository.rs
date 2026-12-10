@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use domain::pagination::SortField as _;
+use domain::pagination::SortDirection;
 use domain::users::errors::UserError;
-use domain::users::model::{Email, NewUser, Role, User, UserCursor, UserId, UserListQuery};
+use domain::users::model::{
+    Email, NewUser, Role, SortField, User, UserCursor, UserId, UserListQuery,
+};
 use domain::users::port::UserRepository;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -39,6 +41,23 @@ impl TryFrom<UserRow> for User {
             row.created_at,
             row.updated_at,
         ))
+    }
+}
+
+/// Maps the domain sort field to the `users` column it sorts on.
+fn sort_column(field: SortField) -> &'static str {
+    match field {
+        SortField::CreatedAt => "created_at",
+        SortField::Email => "email",
+    }
+}
+
+/// Maps a sort direction to its SQL `ORDER BY` keyword and the keyset
+/// comparison operator used to fetch rows after the cursor.
+fn direction_sql(direction: SortDirection) -> (&'static str, &'static str) {
+    match direction {
+        SortDirection::Asc => ("ASC", ">"),
+        SortDirection::Desc => ("DESC", "<"),
     }
 }
 
@@ -123,9 +142,8 @@ impl UserRepository for PgUserRepository {
         limit: u32,
     ) -> Result<(Vec<User>, bool), UserError> {
         let fetch_limit = (limit + 1) as i64;
-        let col = query.sort_by.column();
-        let order = query.direction.sql_order();
-        let op = query.direction.cursor_op();
+        let col = sort_column(query.sort_by);
+        let (order, op) = direction_sql(query.direction);
 
         let mut query_builder: sqlx::QueryBuilder<sqlx::Postgres> = sqlx::QueryBuilder::new(
             "SELECT id, email, password_hash, first_name, last_name, role, created_at, updated_at FROM users ",

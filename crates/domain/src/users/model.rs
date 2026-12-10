@@ -149,7 +149,7 @@ pub enum SortField {
 }
 
 impl pagination::SortField for SortField {
-    fn column(&self) -> &'static str {
+    fn as_str(&self) -> &'static str {
         match self {
             SortField::CreatedAt => "created_at",
             SortField::Email => "email",
