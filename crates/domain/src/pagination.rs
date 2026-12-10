@@ -8,7 +8,9 @@ pub enum CursorValue {
 }
 
 pub trait SortField: Copy + Send + Sync + 'static {
-    fn column(&self) -> &'static str;
+    /// Stable identifier for the sort field (e.g. "created_at"), used as the
+    /// cursor tag. This is not a storage column name.
+    fn as_str(&self) -> &'static str;
     fn parse_cursor_value(&self, s: &str) -> Result<CursorValue, String>;
 }
 
@@ -19,24 +21,10 @@ pub enum SortDirection {
 }
 
 impl SortDirection {
-    pub fn sql_order(&self) -> &'static str {
-        match self {
-            SortDirection::Asc => "ASC",
-            SortDirection::Desc => "DESC",
-        }
-    }
-
     pub fn as_str(&self) -> &'static str {
         match self {
             SortDirection::Asc => "asc",
             SortDirection::Desc => "desc",
-        }
-    }
-
-    pub fn cursor_op(&self) -> &'static str {
-        match self {
-            SortDirection::Asc => ">",
-            SortDirection::Desc => "<",
         }
     }
 }

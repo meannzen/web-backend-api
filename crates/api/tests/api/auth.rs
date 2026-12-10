@@ -218,7 +218,9 @@ async fn missing_token_returns_401() {
 async fn invalid_token_returns_401() {
     let app = TestApp::new();
 
-    let response = app.get_with_token("/api/v1/users", "not-a-valid-jwt-token").await;
+    let response = app
+        .get_with_token("/api/v1/users", "not-a-valid-jwt-token")
+        .await;
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
 }
 

@@ -9,11 +9,12 @@ use axum::extract::ConnectInfo;
 use axum::http::{Request, Response, header};
 use chrono::Utc;
 use domain::pagination::{CursorValue, SortDirection};
+use domain::ports::health_indicator::HealthIndicator;
 use domain::users::errors::UserError;
-use domain::users::model::{Email, NewUser, SortField, User, UserId, UserCursor, UserListQuery};
+use domain::users::model::{Email, NewUser, SortField, User, UserCursor, UserId, UserListQuery};
 use domain::users::port::UserRepository;
 use domain::users::service::UserService;
-use infra::db::Database;
+use infra::security::jwt::JwtTokenService;
 use infra::security::password_hasher::Argon2PasswordHasher;
 use secrecy::SecretString;
 use shared::config::{ApplicationSettings, Config, DatabaseSettings, Environment};
@@ -102,7 +103,10 @@ impl UserRepository for InMemoryUserRepository {
         }
 
         let mut users = self.users.lock().unwrap();
-        if users.iter().any(|u| u.email().as_ref() == new_user.email.as_ref()) {
+        if users
+            .iter()
+            .any(|u| u.email().as_ref() == new_user.email.as_ref())
+        {
             return Err(UserError::EmailTaken);
         }
 
@@ -166,7 +170,10 @@ impl UserRepository for InMemoryUserRepository {
         // Apply search filter
         let filtered: Vec<User> = if let Some(ref search) = query.filter.search {
             let lower = search.to_lowercase();
-            sorted.into_iter().filter(|u| u.email().as_ref().contains(&lower)).collect()
+            sorted
+                .into_iter()
+                .filter(|u| u.email().as_ref().contains(&lower))
+                .collect()
         } else {
             sorted
         };
@@ -176,7 +183,9 @@ impl UserRepository for InMemoryUserRepository {
         match query.sort_by {
             SortField::CreatedAt => {
                 sorted.sort_by(|a, b| {
-                    let ord = a.created_at().cmp(&b.created_at())
+                    let ord = a
+                        .created_at()
+                        .cmp(&b.created_at())
                         .then_with(|| a.id().as_uuid().cmp(b.id().as_uuid()));
                     match query.direction {
                         SortDirection::Asc => ord,
@@ -186,7 +195,10 @@ impl UserRepository for InMemoryUserRepository {
             }
             SortField::Email => {
                 sorted.sort_by(|a, b| {
-                    let ord = a.email().as_ref().cmp(b.email().as_ref())
+                    let ord = a
+                        .email()
+                        .as_ref()
+                        .cmp(b.email().as_ref())
                         .then_with(|| a.id().as_uuid().cmp(b.id().as_uuid()));
                     match query.direction {
                         SortDirection::Asc => ord,
@@ -225,7 +237,11 @@ impl UserRepository for InMemoryUserRepository {
                 }
                 _ => Box::new(|_: &User| false),
             };
-            sorted.into_iter().filter(|u| is_after(u)).take(limit as usize + 1).collect()
+            sorted
+                .into_iter()
+                .filter(|u| is_after(u))
+                .take(limit as usize + 1)
+                .collect()
         } else {
             sorted.into_iter().take(limit as usize + 1).collect()
         };
@@ -235,6 +251,16 @@ impl UserRepository for InMemoryUserRepository {
         page.truncate(limit as usize);
 
         Ok((page, has_next_page))
+    }
+}
+
+/// Test double for the readiness check: reports a fixed database health.
+pub struct FakeHealth(pub bool);
+
+#[async_trait]
+impl HealthIndicator for FakeHealth {
+    async fn ping(&self) -> bool {
+        self.0
     }
 }
 
@@ -250,7 +276,7 @@ impl TestApp {
 
     pub fn new_with_db_health(db_healthy: bool) -> Self {
         let user_repo = Arc::new(InMemoryUserRepository::new());
-        let db = Database::mock(db_healthy);
+        let db = FakeHealth(db_healthy);
 
         let config = Config {
             application: ApplicationSettings {
@@ -274,7 +300,10 @@ impl TestApp {
 
         let hasher = Arc::new(Argon2PasswordHasher::new());
         let user_service = Arc::new(UserService::new(user_repo.clone(), hasher));
-        let state = AppState::new_test(config, db, user_service);
+        let tokens = Arc::new(JwtTokenService::new(Some(SecretString::from(
+            TEST_JWT_SECRET,
+        ))));
+        let state = AppState::new_test(config, db, user_service, tokens);
 
         TestApp {
             router: router(state),
@@ -298,7 +327,10 @@ impl TestApp {
         self.request(
             Request::builder()
                 .uri(uri)
-                .header(header::AUTHORIZATION, format!("Bearer {}", make_test_token()))
+                .header(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", make_test_token()),
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -311,7 +343,10 @@ impl TestApp {
                 .method("POST")
                 .uri(uri)
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(header::AUTHORIZATION, format!("Bearer {}", make_test_token()))
+                .header(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", make_test_token()),
+                )
                 .body(Body::from(serde_json::to_vec(body).unwrap()))
                 .unwrap(),
         )
@@ -322,7 +357,10 @@ impl TestApp {
         self.request(
             Request::builder()
                 .uri(uri)
-                .header(header::AUTHORIZATION, format!("Bearer {}", make_admin_token()))
+                .header(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", make_admin_token()),
+                )
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -335,7 +373,10 @@ impl TestApp {
                 .method("POST")
                 .uri(uri)
                 .header(header::CONTENT_TYPE, "application/json")
-                .header(header::AUTHORIZATION, format!("Bearer {}", make_admin_token()))
+                .header(
+                    header::AUTHORIZATION,
+                    format!("Bearer {}", make_admin_token()),
+                )
                 .body(Body::from(serde_json::to_vec(body).unwrap()))
                 .unwrap(),
         )
@@ -357,13 +398,8 @@ impl TestApp {
 
     /// GET without an Authorization header.
     pub async fn get_no_auth(&self, uri: &str) -> Response<Body> {
-        self.request(
-            Request::builder()
-                .uri(uri)
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
+        self.request(Request::builder().uri(uri).body(Body::empty()).unwrap())
+            .await
     }
 
     /// GET with a custom token value.

@@ -62,21 +62,19 @@ async fn login_after_register_returns_valid_token(pool: PgPool) {
     let token = body["token"].as_str().unwrap();
 
     // Token should decode to the registered user's UUID
-    use jsonwebtoken::{DecodingKey, decode};
     use crate::common::TEST_JWT_SECRET;
-    use api::middleware::auth::{Claims, make_validation};
+    use domain::ports::token::TokenService;
+    use infra::security::jwt::JwtTokenService;
+    use secrecy::SecretString;
 
-    let token_data = decode::<Claims>(
-        token,
-        &DecodingKey::from_secret(TEST_JWT_SECRET.as_bytes()),
-        &make_validation(),
-    )
-    .expect("token should decode");
+    let claims = JwtTokenService::new(Some(SecretString::from(TEST_JWT_SECRET)))
+        .verify(token)
+        .expect("token should verify");
 
     // The sub should be a valid UUID matching the registered user
-    assert!(!token_data.claims.sub.is_nil());
-    assert_eq!(token_data.claims.email, "bob@example.com");
-    assert_eq!(token_data.claims.role, domain::users::model::Role::User);
+    assert!(!claims.user_id.as_uuid().is_nil());
+    assert_eq!(claims.email.as_ref(), "bob@example.com");
+    assert_eq!(claims.role, domain::users::model::Role::User);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
