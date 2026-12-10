@@ -28,10 +28,10 @@ use shared::config::Environment;
 #[derive(OpenApi)]
 #[openapi(
     info(
-        title = "TPA API",
+        title = "Web Backend API",
         version = "1.0.0",
-        description = "REST API for the TPA platform",
-        contact(name = "TPA Team", email = "meann.sen@realwat.net"),
+        description = "REST API for the web backend platform",
+        contact(name = "Web Backend Team", email = "meann.sen@realwat.net"),
         license(name = "MIT"),
     ),
     paths(

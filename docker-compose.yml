@@ -4,7 +4,7 @@
 services:
   db:
     image: postgres:17-alpine
-    container_name: tpa-db
+    container_name: web-backend-db
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${DATABASE__USERNAME:-web-app}
