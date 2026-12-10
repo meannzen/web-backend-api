@@ -33,7 +33,8 @@ where
 struct Claims {
     sub: Uuid,
     email: String,
-    role: Role,
+    /// Lowercase role name (`Role::as_str`), e.g. "user".
+    role: String,
     iss: String,
     #[serde(deserialize_with = "deserialize_aud")]
     aud: Vec<String>,
@@ -85,7 +86,7 @@ impl TokenService for JwtTokenService {
         let claims = Claims {
             sub: *claims.user_id.as_uuid(),
             email: claims.email.as_ref().to_string(),
-            role: claims.role.clone(),
+            role: claims.role.as_str().to_string(),
             iss: JWT_ISSUER.to_string(),
             aud: vec![JWT_AUDIENCE.to_string()],
             iat: now,
@@ -117,7 +118,10 @@ impl TokenService for JwtTokenService {
         Ok(AuthClaims {
             user_id: UserId::from(claims.sub),
             email: Email::parse(&claims.email).map_err(|_| TokenError::Invalid)?,
-            role: claims.role,
+            role: claims
+                .role
+                .parse::<Role>()
+                .map_err(|_| TokenError::Invalid)?,
         })
     }
 }
@@ -214,6 +218,15 @@ mod tests {
         assert!(matches!(
             service(SECRET).verify(&token),
             Err(TokenError::Expired)
+        ));
+    }
+
+    #[test]
+    fn unknown_role_is_invalid() {
+        let token = raw_token(SECRET, 9_999_999_999, "superuser");
+        assert!(matches!(
+            service(SECRET).verify(&token),
+            Err(TokenError::Invalid)
         ));
     }
 
