@@ -8,8 +8,8 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
-pub const JWT_ISSUER: &str = "tpa";
-pub const JWT_AUDIENCE: &str = "tpa-api";
+pub const JWT_ISSUER: &str = "web-backend";
+pub const JWT_AUDIENCE: &str = "web-backend-api";
 const ACCESS_TOKEN_TTL: Duration = Duration::from_secs(15 * 60);
 
 fn deserialize_aud<'de, D>(deserializer: D) -> Result<Vec<String>, D::Error>
@@ -187,8 +187,8 @@ mod tests {
         assert_eq!(payload["sub"], Uuid::from_u128(42).to_string());
         assert_eq!(payload["email"], "alice@example.com");
         assert_eq!(payload["role"], "admin");
-        assert_eq!(payload["iss"], "tpa");
-        assert_eq!(payload["aud"], serde_json::json!(["tpa-api"]));
+        assert_eq!(payload["iss"], "web-backend");
+        assert_eq!(payload["aud"], serde_json::json!(["web-backend-api"]));
         let ttl = payload["exp"].as_u64().unwrap() - payload["iat"].as_u64().unwrap();
         assert_eq!(ttl, 15 * 60);
     }
