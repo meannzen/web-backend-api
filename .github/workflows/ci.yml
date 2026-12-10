@@ -1,1 +1,100 @@
+name: CI
 
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Compile sqlx query macros against the committed .sqlx/ metadata,
+  # so building never needs a live database.
+  SQLX_OFFLINE: "true"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: web-app
+          POSTGRES_PASSWORD: web-app
+          POSTGRES_DB: web-app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U web-app -d web-app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      # Used at runtime by #[sqlx::test], which creates a fresh database per test.
+      DATABASE_URL: postgres://web-app:web-app@localhost:5432/web-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --workspace
+
+  sqlx-metadata:
+    name: sqlx offline data
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: web-app
+          POSTGRES_PASSWORD: web-app
+          POSTGRES_DB: web-app
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U web-app -d web-app"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://web-app:web-app@localhost:5432/web-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: sqlx-cli
+      # Fails if a query!/query_as! macro changed without re-running
+      # `cargo sqlx prepare --workspace` and committing .sqlx/.
+      - run: cargo sqlx migrate run
+      - run: cargo sqlx prepare --workspace --check
+        env:
+          SQLX_OFFLINE: "false"
