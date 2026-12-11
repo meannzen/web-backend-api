@@ -4,7 +4,7 @@ use axum::extract::FromRef;
 use domain::ports::health_indicator::HealthIndicator;
 use domain::ports::token::TokenService;
 use domain::users::service::UserService;
-use infra::db::Database;
+use infra::database::Postgres;
 use infra::repositories::user_repository::PgUserRepository;
 use infra::security::jwt::JwtTokenService;
 use infra::security::password_hasher::Argon2PasswordHasher;
@@ -19,7 +19,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    pub fn new(config: Config, db: Database) -> Self {
+    pub fn new(config: Config, db: Postgres) -> Self {
         let user_repo = Arc::new(PgUserRepository::new(db.pool().clone()));
         let hasher = Arc::new(Argon2PasswordHasher::new());
         let tokens = Arc::new(JwtTokenService::new(config.application.jwt_secret.clone()));

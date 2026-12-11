@@ -7,7 +7,7 @@ use axum::body::Body;
 use axum::extract::ConnectInfo;
 use axum::http::{Request, Response, header};
 use http_body_util::BodyExt;
-use infra::db::Database;
+use infra::database::Postgres;
 use secrecy::SecretString;
 use shared::config::{ApplicationSettings, Config, DatabaseSettings, Environment};
 use sqlx::PgPool;
@@ -74,7 +74,7 @@ impl TestApp {
                 max_connections: 5,
             },
         };
-        let db = Database::from_pool(pool);
+        let db = Postgres::from_pool(pool);
         let state = AppState::new(config, db);
         TestApp {
             router: router(state),

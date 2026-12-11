@@ -8,12 +8,12 @@ use shared::config::DatabaseSettings;
 use sqlx::{PgPool, postgres::PgPoolOptions};
 
 #[derive(Clone)]
-pub struct Database {
+pub struct Postgres {
     pool: PgPool,
 }
 
-impl Database {
-    pub async fn connect(settings: &DatabaseSettings) -> anyhow::Result<Database> {
+impl Postgres {
+    pub async fn connect(settings: &DatabaseSettings) -> anyhow::Result<Postgres> {
         let pool = PgPoolOptions::new()
             .max_connections(settings.max_connections)
             .min_connections(2)
@@ -23,11 +23,11 @@ impl Database {
             .await
             .context("failed to connect to the database")?;
 
-        Ok(Database { pool })
+        Ok(Postgres { pool })
     }
 
     pub fn from_pool(pool: PgPool) -> Self {
-        Database { pool }
+        Postgres { pool }
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -44,15 +44,11 @@ impl Database {
     pub async fn close(&self) {
         self.pool.close().await;
     }
-
-    pub async fn ping(&self) -> bool {
-        sqlx::query("SELECT 1").execute(&self.pool).await.is_ok()
-    }
 }
 
 #[async_trait]
-impl HealthIndicator for Database {
+impl HealthIndicator for Postgres {
     async fn ping(&self) -> bool {
-        self.ping().await
+        sqlx::query("SELECT 1").execute(&self.pool).await.is_ok()
     }
 }

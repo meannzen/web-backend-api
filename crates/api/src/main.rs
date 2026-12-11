@@ -3,7 +3,7 @@ use std::time::Duration;
 use api::routes::router;
 use api::shutdown::shutdown_signal;
 use api::state::AppState;
-use infra::db::Database;
+use infra::database::Postgres;
 use shared::config::Config;
 use shared::observability;
 use tokio::net::TcpListener;
@@ -15,7 +15,7 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     observability::init_tracing(&config.application.log_level);
 
-    let db = Database::connect(&config.database).await?;
+    let db = Postgres::connect(&config.database).await?;
     db.migrate().await?;
 
     let root_token = CancellationToken::new();

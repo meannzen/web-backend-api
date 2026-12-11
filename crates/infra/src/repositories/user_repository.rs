@@ -61,6 +61,7 @@ fn direction_sql(direction: SortDirection) -> (&'static str, &'static str) {
     }
 }
 
+#[derive(Clone)]
 pub struct PgUserRepository {
     pool: PgPool,
 }
